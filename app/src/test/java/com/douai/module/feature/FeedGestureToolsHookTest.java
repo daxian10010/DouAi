@@ -113,6 +113,29 @@ public final class FeedGestureToolsHookTest {
             assertEquals(2, f.componentToggles);
         }
     }
+
+    @Test public void toggleAutoplayGestureActionFlipsHostSettingForLongPressAndDoubleTap() throws Throwable {
+        HostAdaptation.setCurrentProfile(HostAdaptation.PROFILE_410);
+        android.content.SharedPreferences preferences = org.robolectric.RuntimeEnvironment.getApplication()
+                .getSharedPreferences(com.douai.module.config.SettingsRepository.PREFERENCES_NAME, Context.MODE_PRIVATE);
+        preferences.edit().remove("auto_play").commit();
+        try (Fixture f = new Fixture(Map.of("long_press_top_left", "toggle_autoplay",
+                "double_tap_top_left", "toggle_autoplay"), false, true)) {
+            f.select();
+            f.longPress(0, 0);
+            assertTrue(preferences.getBoolean("auto_play", false));
+            assertEquals("自动播放已开启", ShadowToast.getTextOfLatestToast());
+            MotionEvent tap = MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, 50, 100, 0);
+            try { f.harness.invoke(Panel.class.getMethod("doubleTap", MotionEvent.class), f.panel, tap); }
+            finally { tap.recycle(); }
+            ShadowLooper.idleMainLooper();
+            assertFalse(preferences.getBoolean("auto_play", true));
+            assertEquals("自动播放已关闭", ShadowToast.getTextOfLatestToast());
+        } finally {
+            preferences.edit().remove("auto_play").commit();
+        }
+    }
+
     private interface NativeTap { void run(MotionEvent event) throws Throwable; }
     public static final class Panel {
         public Holder current;
