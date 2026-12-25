@@ -18,7 +18,7 @@ DouAi 是面向抖音的增强模块，作者 **yudigaga**，使用 libxposed AP
 
 当前正式版：**0.4.2 / 235**。
 
-[下载修复版 APK](https://github.com/daxian10010/DouAi/releases/download/v0.4.2-speedfix.1/DouAi-0.4.2-235-speedfix.apk) · [上游原版 APK](https://github.com/yudigaga/DouAi/releases/download/v0.4.2/DouAi-0.4.2-235-release.apk) · [LSPosed 下载](https://github.com/Xposed-Modules-Repo/io.github.yudigaga.douai/releases/download/235-0.4.2/DouAi-0.4.2-235-release.apk)
+[下载修复版 APK](https://github.com/daxian10010/DouAi/releases/download/v0.4.2-speedfix.2/DouAi-0.4.2-235-speedfix.apk) · [上游原版 APK](https://github.com/yudigaga/DouAi/releases/download/v0.4.2/DouAi-0.4.2-235-release.apk) · [LSPosed 下载](https://github.com/Xposed-Modules-Repo/io.github.yudigaga.douai/releases/download/235-0.4.2/DouAi-0.4.2-235-release.apk)
 
 本版完善抖音 41.3.0 的评论查找、播放和字幕工具，评论区作品分析沿用抖音原有页面和模型。详见 [0.4.2 发布记录](https://github.com/yudigaga/DouAi/releases/tag/v0.4.2)。
 
@@ -26,7 +26,7 @@ DouAi 是面向抖音的增强模块，作者 **yudigaga**，使用 libxposed AP
 
 本仓库是上游 `yudigaga/DouAi` 0.4.2 的 fork，基于 `main` 维护。当前可下载的修复版见 [本仓库 Releases](https://github.com/daxian10010/DouAi/releases)。
 
-### 自动倍速修复（v0.4.2-speedfix.1）
+### 自动倍速修复（v0.4.2-speedfix.1 起）
 
 修复自动倍速（例如 2x）在搜索、切换界面等动作后，实际播放回落到 1x、但界面仍显示 2x 的问题。
 
@@ -36,7 +36,7 @@ DouAi 是面向抖音的增强模块，作者 **yudigaga**，使用 libxposed AP
 
 ### 手势“自动播放开关”
 
-在长按与双击九宫格手势面板中新增“自动播放开关”动作，每次触发在开启与关闭之间切换并提示当前状态，同时补充了帮助说明和单元测试。该功能已合入 `main`（提交 `40defc9`），但**不包含在已发布的 v0.4.2-speedfix.1 包中**；如需使用需等待新的 release 构建。
+在长按与双击九宫格手势面板中新增“自动播放开关”动作，每次触发在开启与关闭之间切换并提示当前状态，同时补充了帮助说明和单元测试。该功能已合入 `main`（提交 `40defc9`），并包含在 v0.4.2-speedfix.2 及后续 release 中。
 
 ### 自动发布流程
 
