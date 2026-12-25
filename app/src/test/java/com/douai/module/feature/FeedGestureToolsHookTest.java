@@ -1454,6 +1454,111 @@ public final class FeedGestureToolsHookTest {
         }
     }
 
+    @Test public void oddMultiTapStreakDoesNotPauseWhileASingleTapStillToggles() throws Throwable {
+        try (Fixture f = new Fixture(Map.of("long_press_bottom_right", "speed",
+                "playback_speed", "2", "auto_speed", false), true)) {
+            Aweme aweme = new Aweme("123");
+            f.holder.downloadAweme = aweme;
+            f.select();
+            int[] doubleTaps = {0};
+            int[] confirmedSingleTaps = {0};
+            GestureDetector detector = new GestureDetector(f.activity,
+                    new GestureDetector.SimpleOnGestureListener() {
+                        @Override public boolean onDoubleTap(MotionEvent event) {
+                            doubleTaps[0]++;
+                            return true;
+                        }
+                        @Override public boolean onSingleTapConfirmed(MotionEvent event) {
+                            confirmedSingleTaps[0]++;
+                            try {
+                                f.harness.invokeOrProceed(Panel.class.getMethod("togglePlayback", Aweme.class,
+                                        boolean.class, boolean.class), f.panel, aweme, true, true);
+                            } catch (Throwable failure) { throw new AssertionError(failure); }
+                            return true;
+                        }
+                    });
+            f.touch.setOnTouchListener((view, event) -> {
+                detector.onTouchEvent(event);
+                return false;
+            });
+            assertTrue(f.player.delegate.playing);
+
+            for (int tap = 0; tap < 3; tap++) {
+                f.dispatchNativeAncestorTouch(MotionEvent.ACTION_DOWN, 250, 500);
+                ShadowLooper.getShadowMainLooper().idleFor(Duration.ofMillis(60));
+                f.dispatchNativeAncestorTouch(MotionEvent.ACTION_UP, 250, 500);
+                ShadowLooper.getShadowMainLooper().idleFor(Duration.ofMillis(100));
+            }
+            ShadowLooper.getShadowMainLooper().idleFor(Duration.ofMillis(800));
+            assertEquals("A triple tap still contains one double tap", 1, doubleTaps[0]);
+            assertEquals("The trailing odd tap is still confirmed as a single tap", 1,
+                    confirmedSingleTaps[0]);
+            assertTrue("The trailing odd tap must not pause a playing video",
+                    f.player.delegate.playing);
+
+            // A plain single tap keeps the host's pause/continue behavior.
+            f.dispatchNativeAncestorTouch(MotionEvent.ACTION_DOWN, 250, 500);
+            ShadowLooper.getShadowMainLooper().idleFor(Duration.ofMillis(60));
+            f.dispatchNativeAncestorTouch(MotionEvent.ACTION_UP, 250, 500);
+            ShadowLooper.getShadowMainLooper().idleFor(Duration.ofMillis(800));
+            assertEquals(2, confirmedSingleTaps[0]);
+            assertFalse("A standalone single tap still toggles playback", f.player.delegate.playing);
+        }
+    }
+
+    @Test public void hostDoubleTapPauseSurvivesATrailingOddTap() throws Throwable {
+        try (Fixture f = new Fixture(Map.of("long_press_bottom_right", "speed",
+                "playback_speed", "2", "auto_speed", false), true)) {
+            Aweme aweme = new Aweme("123");
+            f.holder.downloadAweme = aweme;
+            f.select();
+            f.panel.nativeDoubleTapBody = event -> {
+                try {
+                    f.harness.invokeOrProceed(Panel.class.getMethod("togglePlayback", Aweme.class,
+                            boolean.class, boolean.class), f.panel, aweme, true, true);
+                } catch (Throwable failure) { throw new AssertionError(failure); }
+            };
+            int[] doubleTaps = {0};
+            int[] confirmedSingleTaps = {0};
+            GestureDetector detector = new GestureDetector(f.activity,
+                    new GestureDetector.SimpleOnGestureListener() {
+                        @Override public boolean onDoubleTap(MotionEvent event) {
+                            doubleTaps[0]++;
+                            try {
+                                f.harness.invoke(Panel.class.getMethod("doubleTap", MotionEvent.class),
+                                        f.panel, event);
+                            } catch (Throwable failure) { throw new AssertionError(failure); }
+                            return true;
+                        }
+                        @Override public boolean onSingleTapConfirmed(MotionEvent event) {
+                            confirmedSingleTaps[0]++;
+                            try {
+                                f.harness.invokeOrProceed(Panel.class.getMethod("togglePlayback", Aweme.class,
+                                        boolean.class, boolean.class), f.panel, aweme, true, true);
+                            } catch (Throwable failure) { throw new AssertionError(failure); }
+                            return true;
+                        }
+                    });
+            f.touch.setOnTouchListener((view, event) -> {
+                detector.onTouchEvent(event);
+                return false;
+            });
+            assertTrue(f.player.delegate.playing);
+
+            for (int tap = 0; tap < 3; tap++) {
+                f.dispatchNativeAncestorTouch(MotionEvent.ACTION_DOWN, 250, 500);
+                ShadowLooper.getShadowMainLooper().idleFor(Duration.ofMillis(60));
+                f.dispatchNativeAncestorTouch(MotionEvent.ACTION_UP, 250, 500);
+                ShadowLooper.getShadowMainLooper().idleFor(Duration.ofMillis(100));
+            }
+            ShadowLooper.getShadowMainLooper().idleFor(Duration.ofMillis(800));
+            assertEquals("A triple tap still contains one host double tap", 1, doubleTaps[0]);
+            assertEquals("The trailing odd tap is confirmed once", 1, confirmedSingleTaps[0]);
+            assertFalse("A host double-tap pause must still apply; the trailing tap must not undo it",
+                    f.player.delegate.playing);
+        }
+    }
+
     @Test public void heldSpeedMoveReplaysTheOriginalDownBeforeHandingBackTheDrag() throws Throwable {
         try (Fixture f = new Fixture(Map.of("long_press_bottom_right", "speed",
                 "playback_speed", "2", "auto_speed", false))) {
