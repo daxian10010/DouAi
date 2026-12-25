@@ -18,7 +18,7 @@ DouAi 是面向抖音的增强模块，作者 **yudigaga**，使用 libxposed AP
 
 当前正式版：**0.4.2 / 235**。
 
-[下载修复版 APK](https://github.com/daxian10010/DouAi/releases/download/v0.4.2-speedfix.3/DouAi-0.4.2-235-speedfix.apk) · [上游原版 APK](https://github.com/yudigaga/DouAi/releases/download/v0.4.2/DouAi-0.4.2-235-release.apk) · [LSPosed 下载](https://github.com/Xposed-Modules-Repo/io.github.yudigaga.douai/releases/download/235-0.4.2/DouAi-0.4.2-235-release.apk)
+[下载修复版 APK](https://github.com/daxian10010/DouAi/releases/download/v0.4.2-speedfix.4/DouAi-0.4.2-235-speedfix.apk) · [上游原版 APK](https://github.com/yudigaga/DouAi/releases/download/v0.4.2/DouAi-0.4.2-235-release.apk) · [LSPosed 下载](https://github.com/Xposed-Modules-Repo/io.github.yudigaga.douai/releases/download/235-0.4.2/DouAi-0.4.2-235-release.apk)
 
 本版完善抖音 41.3.0 的评论查找、播放和字幕工具，评论区作品分析沿用抖音原有页面和模型。详见 [0.4.2 发布记录](https://github.com/yudigaga/DouAi/releases/tag/v0.4.2)。
 
@@ -38,9 +38,13 @@ DouAi 是面向抖音的增强模块，作者 **yudigaga**，使用 libxposed AP
 
 在长按与双击九宫格手势面板中新增“自动播放开关”动作，每次触发在开启与关闭之间切换并提示当前状态，同时补充了帮助说明和单元测试。该功能已合入 `main`（提交 `40defc9`），并包含在 v0.4.2-speedfix.2 及后续 release 中。
 
-### 双击点赞不再暂停视频
+### 双击误判为暂停的修复（v0.4.2-speedfix.4 起）
 
-当双击手势被指定为“点赞”并交给抖音原生双击逻辑处理时，原生流程可能同时切换播放状态，导致正在播放的视频被暂停。现在在双击点赞期间拦截播放器暂停与面板播放切换，并在必要时恢复播放（提交 `70e8961`）。
+开启长按手势（倍速、视图查找）或“拦截系统长按手势”后，普通点击的按下事件会被先保留，等到抬起时才补发给抖音，用来避免原生长按启动。这会让双击的第二下按下晚于抖音的双击判定窗口，双击被拆成两次单击；而抖音的单击是暂停/继续播放，所以表现为全屏双击都会暂停，而不是只有双击中央才暂停。
+
+现在，上一击的抬起时间与位置落在双击窗口内时，第二下按下不再被长按逻辑保留，而是立即交给抖音，双击重新被识别为双击；第一下的长按保留、拖动与长按动作保持不变。新增回归测试用真实 `GestureDetector` 验证重放后的双击仍能识别。
+
+上一版（v0.4.2-speedfix.3，提交 `70e8961`）把问题归因于原生双击流程内部切换播放，并尝试在点赞期间压制播放器暂停。该方向不正确，相关代码与测试已回退；双击点赞仍按抖音原有行为处理。
 
 ### 自动发布流程
 

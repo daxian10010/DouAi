@@ -84,6 +84,8 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
             "左下", "下中", "右下" };
     private static final String[] LEGACY_COLUMNS = { "left", "center", "right" };
     private static final long FINDER_GESTURE_TIMEOUT_MILLIS = 3000L;
+    /** Matches the host gesture recognizer's minimum interval between two taps. */
+    private static final long FINDER_DOUBLE_TAP_MIN_INTERVAL_MILLIS = 40L;
     private final Map<String, BehaviorHookGroup> groups = new LinkedHashMap<>();
     private final Map<Method, Boolean> pauseGuardMethods = new WeakHashMap<>();
     private final Map<View, Boolean> pendingReleaseDiscard = new WeakHashMap<>();
@@ -193,6 +195,13 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
     /** Set before the overlay is attached so a focus-triggered resume cannot race its assignment. */
     private volatile boolean pauseGuardActive;
     private volatile FinderGesture pendingFinderGesture;
+    /** Last tap the host saw, so a quick second press can bypass the long-press hold. */
+    private long finderLastTapUpTime = Long.MIN_VALUE;
+    private float finderLastTapDownX;
+    private float finderLastTapDownY;
+    private boolean finderTapCandidate;
+    private float finderTapDownX;
+    private float finderTapDownY;
     private volatile Function<String, Boolean> pausedState = ignored -> null;
     private ViewTreeObserver rootObserver;
     private final ViewTreeObserver.OnPreDrawListener rootMonitor = () -> {
@@ -925,8 +934,6 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
             Method currentHolder = assignedLikeHolder(report, loader, target);
             group.add(framework, target, XposedInterface.PRIORITY_HIGHEST, chain -> {
                 AssignedDoubleTapLike permit = null;
-                Object player = null;
-                boolean wasPlaying = false;
                 if (!closed && group.isActive()) try {
                     Object holder = selectedHolder.get();
                     DoubleTapRoute route = handleDoubleTap(chain, holder);
@@ -936,42 +943,13 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
                         DouAiLog.event("gesture", "decision",
                                 permit == null ? "assigned_like_target_unverified" : "native_like_delegated",
                                 "gesture_kind=double_tap;assigned_like=true");
-                        if (permit != null) {
-                            player = currentPlayer();
-                            wasPlaying = playerIsPlaying(player);
-                            if (player != null) ensureFinderPauseGuard(player);
-                        }
                     }
                 } catch (ReflectiveOperationException | RuntimeException failure) {
                     group.fail(failure);
                 }
-                try {
-                    return permit == null ? chain.proceed() : permit.proceed(chain);
-                } finally {
-                    if (permit != null) keepAssignedLikePlayback(player, wasPlaying);
-                }
+                return permit == null ? chain.proceed() : permit.proceed(chain);
             });
         } catch (Throwable failure) { group.fail(failure); }
-    }
-
-    private boolean playerIsPlaying(Object player) {
-        if (player == null || isPlaying == null || !isPlaying.getDeclaringClass().isInstance(player)) return false;
-        try { return Boolean.TRUE.equals(isPlaying.invoke(player)); }
-        catch (ReflectiveOperationException | RuntimeException ignored) { return false; }
-    }
-
-    /** The host's double-tap handler can also toggle playback; a like must not pause a playing video. */
-    private void keepAssignedLikePlayback(Object player, boolean wasPlaying) {
-        if (!wasPlaying || player == null || managerResume == null || isPlaying == null
-                || !isPlaying.getDeclaringClass().isInstance(player)) return;
-        try {
-            if (!Boolean.TRUE.equals(isPlaying.invoke(player))) {
-                managerResume.invoke(player);
-                safeLog("Assigned double-tap like restored playback after native pause");
-            }
-        } catch (ReflectiveOperationException | RuntimeException failure) {
-            safeLog("Could not restore playback after assigned double-tap like: " + failure.getMessage());
-        }
     }
 
     private AssignedDoubleTapLike assignedLikePermit(Method currentHolder, XposedInterface.Chain chain, Object holder) {
@@ -1100,10 +1078,6 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
             guard.add(framework, toggle, XposedInterface.PRIORITY_HIGHEST, chain -> {
                 Object holder = selectedHolder.get();
                 String aid = currentAid();
-                if (AssignedDoubleTapLike.inScope()) {
-                    safeLog("Assigned double-tap like suppressed native playback toggle");
-                    return null;
-                }
                 if (holder != null && panel(holder) == chain.getThisObject()
                         && aid != null && aid.equals(readAid(chain.getArg(0)))
                         && isGuardedPausedPlayer(currentPlayer())) {
@@ -1188,10 +1162,6 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
         }
         try {
             guard.add(framework, pause, chain -> {
-                if (AssignedDoubleTapLike.inScope()) {
-                    safeLog("Assigned double-tap like suppressed pause on the player");
-                    return null;
-                }
                 Object playerOwner = chain.getThisObject();
                 SettingsPause ownPause = Looper.myLooper() == main.getLooper() ? windowPause : null;
                 denySettingsResume(settingsPause, playerOwner, ownPause);
@@ -1228,6 +1198,39 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
         }
     }
 
+    /**
+     * A double tap's second press must reach the host immediately. Reserving its DOWN
+     * until UP delays the press past the host's double-tap window, so the host resolves
+     * two single taps instead (a single tap toggles playback in the feed).
+     */
+    private boolean finderContinuesDoubleTap(View touch, MotionEvent event) {
+        long lastUp = finderLastTapUpTime;
+        if (lastUp == Long.MIN_VALUE) return false;
+        ViewConfiguration configuration = ViewConfiguration.get(touch.getContext());
+        long interval = event.getDownTime() - lastUp;
+        if (interval < FINDER_DOUBLE_TAP_MIN_INTERVAL_MILLIS
+                || interval >= configuration.getDoubleTapTimeout()) return false;
+        float dx = event.getRawX() - finderLastTapDownX;
+        float dy = event.getRawY() - finderLastTapDownY;
+        float slop = configuration.getScaledDoubleTapSlop();
+        return dx * dx + dy * dy <= slop * slop;
+    }
+
+    private void rememberFinderTap(MotionEvent event, float downX, float downY) {
+        finderLastTapDownX = downX;
+        finderLastTapDownY = downY;
+        finderLastTapUpTime = event.getEventTime();
+        finderTapCandidate = false;
+        if (DebugLog.isEnabled() && !closed && activeRoot() != null) {
+            safeLog("Feed tap remembered for double-tap continuity at " + (int) downX + "," + (int) downY);
+        }
+    }
+
+    private void forgetFinderTap() {
+        finderLastTapUpTime = Long.MIN_VALUE;
+        finderTapCandidate = false;
+    }
+
     private void recordFinderGesture(View touch, MotionEvent event) {
         if (closed || event == null || Boolean.TRUE.equals(replayingFinderTouch.get())) return;
         if(sidebarPause.active() && event.getActionMasked()==MotionEvent.ACTION_DOWN
@@ -1258,6 +1261,10 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
         View root = activeRoot();
         Object holder = selectedHolder.get();
         if (root == null || holder == null || !belongsToRoot(touch, root) || !touch.isShown()) return;
+        if (finderContinuesDoubleTap(touch, event)) {
+            if (DebugLog.isEnabled()) safeLog("Feed touch is the second press of a double tap; keeping the host's window open");
+            return;
+        }
         String configured = assignedAction("long_press", region(touch, event.getRawX(), event.getRawY()));
         boolean speed = "speed".equals(configured);
         boolean intercept = options != null && options.interceptNativeLongPress();
@@ -1347,11 +1354,16 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
             releaseFinderGesture(false);
             synchronized (pendingReleaseDiscard) { pendingReleaseDiscard.remove(touch); }
             finderDiscardCurrentEvent.setBoolean(touch, false);
+            finderTapCandidate = true;
+            finderTapDownX = event.getRawX();
+            finderTapDownY = event.getRawY();
         }
+        if (event.getPointerCount() > 1) finderTapCandidate = false;
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
             synchronized (pendingReleaseDiscard) {
                 if (pendingReleaseDiscard.remove(touch) != null) {
                     finderDiscardCurrentEvent.setBoolean(touch, false);
+                    finderTapCandidate = false;
                     releaseFinderGesture(false);
                     pendingReleaseDiscard.remove(touch);
                     return true;
@@ -1361,13 +1373,17 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
         FinderGesture gesture = pendingFinderGesture;
         if (gesture != null && gesture.touch == touch && gesture.downEvent != null) {
             if (action == MotionEvent.ACTION_CANCEL) {
+                finderTapCandidate = false;
                 releaseFinderGesture(false);
                 synchronized (pendingReleaseDiscard) { pendingReleaseDiscard.remove(touch); }
                 return true;
             }
             // Once claimed, never replay DOWN after movement or a second pointer:
             // that would initialize native speed recognizers during the same hold.
-            if (gesture.confirmed) return true;
+            if (gesture.confirmed) {
+                finderTapCandidate = false;
+                return true;
+            }
             boolean moved = action == MotionEvent.ACTION_MOVE
                     && Math.hypot(event.getRawX() - gesture.x, event.getRawY() - gesture.y)
                     > ViewConfiguration.get(touch.getContext()).getScaledTouchSlop();
@@ -1376,7 +1392,12 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
                 gesture.downEvent = null;
                 SpeedGestureNativeGate.Lease nativeLease = gesture.nativeSpeedLease;
                 gesture.nativeSpeedLease = null;
+                boolean tap = action == MotionEvent.ACTION_UP && !moved && event.getPointerCount() <= 1;
+                float tapDownX = gesture.x;
+                float tapDownY = gesture.y;
                 releaseFinderGesture(false);
+                if (tap) rememberFinderTap(event, tapDownX, tapDownY);
+                else finderTapCandidate = false;
                 replayingFinderTouch.set(true);
                 try {
                     finderTouchDispatch.invoke(touch, down);
@@ -1430,8 +1451,26 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
                 return true;
             }
         }
+        trackFinderTap(touch, event, action);
         try { return chain.proceed(); }
         finally { finishFinderGesture(touch, event); }
+    }
+
+    /** Remembers taps that reach the host untouched, so a following press can bypass the hold. */
+    private void trackFinderTap(View touch, MotionEvent event, int action) {
+        if (action == MotionEvent.ACTION_CANCEL) {
+            finderTapCandidate = false;
+        } else if (action == MotionEvent.ACTION_MOVE) {
+            if (event.getPointerCount() > 1 || (finderTapCandidate
+                    && Math.hypot(event.getRawX() - finderTapDownX, event.getRawY() - finderTapDownY)
+                    > ViewConfiguration.get(touch.getContext()).getScaledTouchSlop())) {
+                finderTapCandidate = false;
+            }
+        } else if (action == MotionEvent.ACTION_UP && finderTapCandidate) {
+            float downX = finderTapDownX;
+            float downY = finderTapDownY;
+            rememberFinderTap(event, downX, downY);
+        }
     }
 
     private String currentAid() {
@@ -1653,6 +1692,7 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
     private void onSelected(Object holder) {
         onMain(() -> {
             if (closed) return;
+            forgetFinderTap();
             try {
                 Object value = rootField.get(holder);
                 if (!(value instanceof View)) return;
@@ -2742,6 +2782,7 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
             }
             pausedActivity = new WeakReference<>(activity);
             if (resumed.get() == activity) {
+                forgetFinderTap();
                 if(expansion!=null)expansion.suspend();
                 expansionEpoch++;
                 clearSidebarPause();
@@ -2781,6 +2822,7 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
         for (BehaviorHookGroup group : groups.values()) group.close();
         onMain(() -> {
             cancelJump();
+            forgetFinderTap();
             PlaybackReadingDialog.dismiss();
             clearSidebarPause();bookmarkPlaybackSync=null;
             beforeSidebarSettings = null;

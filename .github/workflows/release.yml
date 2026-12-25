@@ -7,13 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag, e.g. v0.4.2-speedfix.3'
+        description: 'Release tag, e.g. v0.4.2-speedfix.4'
         required: true
-        default: 'v0.4.2-speedfix.3'
+        default: 'v0.4.2-speedfix.4'
       title:
         description: 'Release title'
         required: false
-        default: 'DouAi 0.4.2 倍速修复与手势增强版'
+        default: 'DouAi 0.4.2 双击误判修复版'
       prerelease:
         description: 'Mark as pre-release'
         type: boolean
@@ -80,7 +80,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${TAG_INPUT:-${GITHUB_REF_NAME}}"
-          TITLE="${TITLE_INPUT:-DouAi 0.4.2 倍速修复与手势增强版}"
+          TITLE="${TITLE_INPUT:-DouAi 0.4.2 双击误判修复版}"
           VERSION_NAME="$(sed -nE 's/.*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts | head -1)"
           VERSION_CODE="$(sed -nE 's/.*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts | head -1)"
           APK="app/build/outputs/apk/release/app-release.apk"
@@ -95,13 +95,13 @@ jobs:
           cp "$APK" "$ASSET"
           (cd "$ASSET_DIR" && sha256sum "$(basename "$ASSET")" > "$(basename "$ASSET").sha256")
           cat > "$RUNNER_TEMP/release-notes.md" <<'EOF'
-          ## DouAi 0.4.2 倍速修复与手势增强版
+          ## DouAi 0.4.2 双击误判修复版
 
-          - 修复自动倍速（例如 2x）在搜索、切换界面等操作导致宿主重置引擎速度后，实际播放回落到 1x 但界面仍显示 2x 的问题。
-          - 自动倍速现在按引擎的有效速度判断并重新应用；有效速度不可读或待定时也不会误判为已生效。
-          - 长按与双击九宫格手势新增“自动播放开关”动作，每次触发在开启与关闭之间切换并提示当前状态。
-          - 修复双击手势指定为“点赞”时视频被暂停的问题；双击点赞期间拦截播放器暂停与面板播放切换。
-          - 基于上游 0.4.2（`bce5283`），包含倍速修复 `258997a`、自动播放开关 `40defc9` 与双击点赞暂停修复 `70e8961`。
+          - 修复开启长按手势（倍速、视图查找）或“拦截系统长按手势”后，双击被拆成两次单击、表现为全屏双击都会暂停的问题。
+          - 双击的第二下按下现在会在抖音的双击判定窗口内直接交给原生识别；第一下的长按保留、拖动回放与长按动作保持不变。
+          - 新增基于真实 GestureDetector 的回归测试，覆盖长按保留后的双击识别。
+          - 回退上一版中对双击点赞期间播放器暂停的压制；该方向不正确，双击点赞按抖音原有行为处理。
+          - 仍包含自动倍速修复（`258997a`）与长按/双击“自动播放开关”（`40defc9`）。
           - 本 APK 使用本仓库独立的 release 签名密钥签名，与官方正式版签名不同。若设备已安装官方版，请先备份模块配置并卸载官方版后再安装本包。
           EOF
           echo "asset=$ASSET" >> "$GITHUB_OUTPUT"

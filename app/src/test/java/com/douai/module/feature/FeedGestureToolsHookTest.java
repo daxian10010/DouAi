@@ -14,6 +14,7 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -264,31 +265,6 @@ public final class FeedGestureToolsHookTest {
             f.doubleTap(2,2); ShadowLooper.idleMainLooper();
             assertEquals(2,f.panel.nativeDoubleTaps);
             assertTrue(requests.isEmpty());
-        }
-    }
-
-    @Test public void configuredLikeDoesNotPauseAPlayingVideoWhenNativeDoubleTapRuns() throws Throwable {
-        HostAdaptation.setCurrentProfile(HostAdaptation.PROFILE_410);
-        Map<String, Object> options = Map.of("double_tap_middle_center", "like", "disable_double_tap_like", true);
-        try (Fixture f = new Fixture(options, false, true);
-             HostBehaviorHooks suppression = f.suppressDoubleTaps(options)) {
-            f.holder.downloadAweme = new Aweme("123");
-            f.panel.nativeDoubleTapBody = event -> {
-                // Douyin's native double-tap handler also toggles playback.
-                f.harness.invokeOrProceed(Panel.class.getMethod("togglePlayback", Aweme.class,
-                        boolean.class, boolean.class), f.panel, f.holder.downloadAweme, true, true);
-                try {
-                    f.harness.downstream.invoke(Panel.class.getMethod("bigDigg", MotionEvent.class,
-                            Holder.class, Aweme.class), f.panel, event, f.holder, f.holder.downloadAweme);
-                } catch (Throwable failure) { throw new AssertionError(failure); }
-            };
-            f.select();
-            assertTrue(f.player.delegate.playing);
-            f.doubleTap(1, 1);
-            assertTrue("A double-tap assigned to like must leave a playing video playing",
-                    f.player.delegate.playing);
-            assertEquals(0, f.player.delegate.pauseCalls);
-            assertEquals(1, f.panel.nativeDiggs);
         }
     }
 
@@ -1435,6 +1411,46 @@ public final class FeedGestureToolsHookTest {
             ShadowLooper.getShadowMainLooper().idleFor(Duration.ofMillis(600));
             assertEquals(1.25f, f.player.getSpeed(), 0f);
             assertEquals(0, f.press.nativeCalls);
+        }
+    }
+
+    @Test public void replayedTapStillLetsNativeRecognizeTheFollowingDoubleTap() throws Throwable {
+        try (Fixture f = new Fixture(Map.of("long_press_bottom_right", "speed",
+                "playback_speed", "2", "auto_speed", false), true)) {
+            f.select();
+            int[] doubleTaps = {0};
+            int[] confirmedSingleTaps = {0};
+            GestureDetector detector = new GestureDetector(f.activity,
+                    new GestureDetector.SimpleOnGestureListener() {
+                        @Override public boolean onDoubleTap(MotionEvent event) {
+                            doubleTaps[0]++;
+                            return true;
+                        }
+                        @Override public boolean onSingleTapConfirmed(MotionEvent event) {
+                            confirmedSingleTaps[0]++;
+                            return true;
+                        }
+                    });
+            f.touch.setOnTouchListener((view, event) -> {
+                detector.onTouchEvent(event);
+                return false;
+            });
+
+            // A normal double tap: the second press lands 250ms after the first release
+            // and is held for 80ms, both inside the double-tap timeout and slop.
+            f.dispatchNativeAncestorTouch(MotionEvent.ACTION_DOWN, 250, 500);
+            ShadowLooper.getShadowMainLooper().idleFor(Duration.ofMillis(80));
+            f.dispatchNativeAncestorTouch(MotionEvent.ACTION_UP, 250, 500);
+            ShadowLooper.getShadowMainLooper().idleFor(Duration.ofMillis(250));
+            f.dispatchNativeAncestorTouch(MotionEvent.ACTION_DOWN, 250, 500);
+            ShadowLooper.getShadowMainLooper().idleFor(Duration.ofMillis(80));
+            f.dispatchNativeAncestorTouch(MotionEvent.ACTION_UP, 250, 500);
+            ShadowLooper.getShadowMainLooper().idleFor(Duration.ofMillis(600));
+
+            assertEquals("The second press of a double tap must reach the host while the"
+                    + " double-tap window is still open", 1, doubleTaps[0]);
+            assertEquals("A slow double tap must not be split into two single taps", 0,
+                    confirmedSingleTaps[0]);
         }
     }
 
