@@ -1,0 +1,132 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, e.g. v0.4.2-speedfix.1'
+        required: true
+        default: 'v0.4.2-speedfix.1'
+      title:
+        description: 'Release title'
+        required: false
+        default: 'DouAi 0.4.2 倍速修复版'
+      prerelease:
+        description: 'Mark as pre-release'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build signed release and publish GitHub Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android build toolchain
+        run: sdkmanager "platforms;android-37.0" "ndk;27.0.12077973" "cmake;3.22.1"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.DOUAI_RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ]; then
+            echo '::error::DOUAI_RELEASE_KEYSTORE_BASE64 secret is not configured'
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/douai-release.jks"
+
+      - name: Build signed release APK
+        env:
+          DOUAI_RELEASE_STORE_FILE: ${{ runner.temp }}/douai-release.jks
+          DOUAI_RELEASE_STORE_PASSWORD: ${{ secrets.DOUAI_RELEASE_STORE_PASSWORD }}
+          DOUAI_RELEASE_KEY_ALIAS: ${{ secrets.DOUAI_RELEASE_KEY_ALIAS }}
+          DOUAI_RELEASE_KEY_PASSWORD: ${{ secrets.DOUAI_RELEASE_KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease --console=plain
+
+      - name: Prepare release asset and notes
+        id: prepare
+        env:
+          TAG_INPUT: ${{ github.event.inputs.tag }}
+          TITLE_INPUT: ${{ github.event.inputs.title }}
+          PRERELEASE_INPUT: ${{ github.event.inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          TAG="${TAG_INPUT:-${GITHUB_REF_NAME}}"
+          TITLE="${TITLE_INPUT:-DouAi 0.4.2 倍速修复版}"
+          VERSION_NAME="$(sed -nE 's/.*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts | head -1)"
+          VERSION_CODE="$(sed -nE 's/.*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts | head -1)"
+          APK="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK" ]; then
+            echo "::error::Signed release APK not found at $APK (missing signing configuration?)"
+            ls -la app/build/outputs/apk/release/ || true
+            exit 1
+          fi
+          ASSET_DIR="$RUNNER_TEMP/release-asset"
+          mkdir -p "$ASSET_DIR"
+          ASSET="$ASSET_DIR/DouAi-${VERSION_NAME}-${VERSION_CODE}-speedfix.apk"
+          cp "$APK" "$ASSET"
+          sha256sum "$ASSET" > "$ASSET.sha256"
+          cat > "$RUNNER_TEMP/release-notes.md" <<'EOF'
+          ## DouAi 0.4.2 倍速修复版
+
+          - 修复自动倍速（例如 2x）在搜索、切换界面等操作导致宿主重置引擎速度后，实际播放回落到 1x 但界面仍显示 2x 的问题。
+          - 自动倍速现在按引擎的有效速度判断并重新应用；有效速度不可读或待定时也不会误判为已生效。
+          - 基于上游 0.4.2（`bce5283`），包含倍速修复提交 `258997a`。
+          - 本 APK 使用本仓库独立的 release 签名密钥签名，与官方正式版签名不同。若设备已安装官方版，请先备份模块配置并卸载官方版后再安装本包。
+          EOF
+          echo "asset=$ASSET" >> "$GITHUB_OUTPUT"
+          echo "asset_name=$(basename "$ASSET")" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "title=$TITLE" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${PRERELEASE_INPUT:-false}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.prepare.outputs.tag }}
+          TITLE: ${{ steps.prepare.outputs.title }}
+          ASSET: ${{ steps.prepare.outputs.asset }}
+          ASSET_NAME: ${{ steps.prepare.outputs.asset_name }}
+          PRERELEASE: ${{ steps.prepare.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$REPO" --title "$TITLE" --notes-file "$RUNNER_TEMP/release-notes.md"
+            gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --repo "$REPO" --clobber
+          else
+            extra=()
+            if [ "$PRERELEASE" = "true" ]; then extra+=(--prerelease); fi
+            gh release create "$TAG" "$ASSET" "$ASSET.sha256" \
+              --repo "$REPO" --title "$TITLE" --notes-file "$RUNNER_TEMP/release-notes.md" \
+              --target "$GITHUB_SHA" "${extra[@]}"
+          fi
+          echo "Release: https://github.com/$REPO/releases/tag/$TAG"
