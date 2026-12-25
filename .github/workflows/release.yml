@@ -7,13 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag, e.g. v0.4.2-speedfix.4'
+        description: 'Release tag, e.g. v0.4.3-speedfix.1'
         required: true
-        default: 'v0.4.2-speedfix.4'
+        default: 'v0.4.3-speedfix.1'
       title:
         description: 'Release title'
         required: false
-        default: 'DouAi 0.4.2 双击误判修复版'
+        default: 'DouAi 0.4.3 连击暂停修复版'
       prerelease:
         description: 'Mark as pre-release'
         type: boolean
@@ -80,7 +80,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${TAG_INPUT:-${GITHUB_REF_NAME}}"
-          TITLE="${TITLE_INPUT:-DouAi 0.4.2 双击误判修复版}"
+          TITLE="${TITLE_INPUT:-DouAi 0.4.3 连击暂停修复版}"
           VERSION_NAME="$(sed -nE 's/.*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts | head -1)"
           VERSION_CODE="$(sed -nE 's/.*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts | head -1)"
           APK="app/build/outputs/apk/release/app-release.apk"
@@ -95,13 +95,13 @@ jobs:
           cp "$APK" "$ASSET"
           (cd "$ASSET_DIR" && sha256sum "$(basename "$ASSET")" > "$(basename "$ASSET").sha256")
           cat > "$RUNNER_TEMP/release-notes.md" <<'EOF'
-          ## DouAi 0.4.2 双击误判修复版
+          ## DouAi 0.4.3 连击暂停修复版
 
-          - 修复开启长按手势（倍速、视图查找）或“拦截系统长按手势”后，双击被拆成两次单击、表现为全屏双击都会暂停的问题。
-          - 双击的第二下按下现在会在抖音的双击判定窗口内直接交给原生识别；第一下的长按保留、拖动回放与长按动作保持不变。
-          - 新增基于真实 GestureDetector 的回归测试，覆盖长按保留后的双击识别。
-          - 回退上一版中对双击点赞期间播放器暂停的压制；该方向不正确，双击点赞按抖音原有行为处理。
-          - 仍包含自动倍速修复（`258997a`）与长按/双击“自动播放开关”（`40defc9`）。
+          - 版本号更新为 0.4.3 / 236（签名不变，可直接覆盖旧修复版）。
+          - 修复快速连击奇数次（3、5 连击）时，连击末尾多出的一击被抖音当作单击确认、导致暂停或继续播放的问题；连击末尾的单击现在不再切换播放状态，独立单击仍保持原有的暂停/继续行为。
+          - 双击照常响应；连击中的双击不再受影响，独立双击的原有行为保持不变。
+          - 包含双击识别修复（`66f9a15`）：开启长按手势或“拦截系统长按手势”后，双击的第二下仍在双击窗口内交给原生识别。
+          - 自动倍速修复（`258997a`）与长按/双击“自动播放开关”（`40defc9`）继续包含在内。
           - 本 APK 使用本仓库独立的 release 签名密钥签名，与官方正式版签名不同。若设备已安装官方版，请先备份模块配置并卸载官方版后再安装本包。
           EOF
           echo "asset=$ASSET" >> "$GITHUB_OUTPUT"

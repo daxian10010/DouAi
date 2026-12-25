@@ -16,15 +16,15 @@
 
 DouAi 是面向抖音的增强模块，作者 **yudigaga**，使用 libxposed API 102。
 
-当前正式版：**0.4.2 / 235**。
+上游正式版：**0.4.2 / 235**；本仓库修复版：**0.4.3 / 236**（版本号已更新，可直接覆盖旧修复版）。
 
-[下载修复版 APK](https://github.com/daxian10010/DouAi/releases/download/v0.4.2-speedfix.4/DouAi-0.4.2-235-speedfix.apk) · [上游原版 APK](https://github.com/yudigaga/DouAi/releases/download/v0.4.2/DouAi-0.4.2-235-release.apk) · [LSPosed 下载](https://github.com/Xposed-Modules-Repo/io.github.yudigaga.douai/releases/download/235-0.4.2/DouAi-0.4.2-235-release.apk)
+[下载修复版 APK](https://github.com/daxian10010/DouAi/releases/download/v0.4.3-speedfix.1/DouAi-0.4.3-236-speedfix.apk) · [上游原版 APK](https://github.com/yudigaga/DouAi/releases/download/v0.4.2/DouAi-0.4.2-235-release.apk) · [LSPosed 下载](https://github.com/Xposed-Modules-Repo/io.github.yudigaga.douai/releases/download/235-0.4.2/DouAi-0.4.2-235-release.apk)
 
 本版完善抖音 41.3.0 的评论查找、播放和字幕工具，评论区作品分析沿用抖音原有页面和模型。详见 [0.4.2 发布记录](https://github.com/yudigaga/DouAi/releases/tag/v0.4.2)。
 
 ## 本仓库更新
 
-本仓库是上游 `yudigaga/DouAi` 0.4.2 的 fork，基于 `main` 维护。当前可下载的修复版见 [本仓库 Releases](https://github.com/daxian10010/DouAi/releases)。
+本仓库是上游 `yudigaga/DouAi` 0.4.2 的 fork，基于 `main` 维护。修复版使用独立版本号（当前 `0.4.3 / 236`），当前可下载的修复版见 [本仓库 Releases](https://github.com/daxian10010/DouAi/releases)。
 
 ### 自动倍速修复（v0.4.2-speedfix.1 起）
 
@@ -45,6 +45,12 @@ DouAi 是面向抖音的增强模块，作者 **yudigaga**，使用 libxposed AP
 现在，上一击的抬起时间与位置落在双击窗口内时，第二下按下不再被长按逻辑保留，而是立即交给抖音，双击重新被识别为双击；第一下的长按保留、拖动与长按动作保持不变。新增回归测试用真实 `GestureDetector` 验证重放后的双击仍能识别。
 
 上一版（v0.4.2-speedfix.3，提交 `70e8961`）把问题归因于原生双击流程内部切换播放，并尝试在点赞期间压制播放器暂停。该方向不正确，相关代码与测试已回退；双击点赞仍按抖音原有行为处理。
+
+### 奇数连击不再暂停（v0.4.3-speedfix.1 起）
+
+快速连击 3 次、5 次时，总会多出一击被抖音当作独立的单击确认，而单击会暂停/继续播放，所以表现为“单数连击会暂停”。现在连击末尾多出来的那一击不再切换播放状态：3、5 连击保持当前播放，双击照常响应；独立的单次点击仍按抖音原有行为暂停/继续播放。
+
+修复只改变当前选中视频面板的点击切换（`fromTap` 路径），不影响播放按钮、其它面板或设置页。版本号同步更新为 `0.4.3 / 236`，签名与旧修复版相同，可直接覆盖安装。
 
 ### 自动发布流程
 
