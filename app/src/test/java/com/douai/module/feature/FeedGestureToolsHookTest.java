@@ -1462,8 +1462,17 @@ public final class FeedGestureToolsHookTest {
             f.select();
             int[] doubleTaps = {0};
             int[] confirmedSingleTaps = {0};
+            int[] downs = {0};
             GestureDetector detector = new GestureDetector(f.activity,
                     new GestureDetector.SimpleOnGestureListener() {
+                        @Override public boolean onDown(MotionEvent event) {
+                            if (++downs[0] == 3) {
+                                try {
+                                    f.harness.invokeOrProceed(PlayerManager.class.getMethod("pausePlay"), f.player);
+                                } catch (Throwable failure) { throw new AssertionError(failure); }
+                            }
+                            return true;
+                        }
                         @Override public boolean onDoubleTap(MotionEvent event) {
                             doubleTaps[0]++;
                             try {
@@ -1501,12 +1510,27 @@ public final class FeedGestureToolsHookTest {
             assertEquals("The trailing tap must not reach the player's direct pause method",
                     0, f.player.delegate.pauseCalls);
 
+            downs[0] = 0;
+            for (int tap = 0; tap < 5; tap++) {
+                f.dispatchNativeAncestorTouch(MotionEvent.ACTION_DOWN, 250, 500);
+                ShadowLooper.getShadowMainLooper().idleFor(Duration.ofMillis(60));
+                f.dispatchNativeAncestorTouch(MotionEvent.ACTION_UP, 250, 500);
+                ShadowLooper.getShadowMainLooper().idleFor(Duration.ofMillis(100));
+            }
+            ShadowLooper.getShadowMainLooper().idleFor(Duration.ofMillis(800));
+            assertEquals("Five taps still contain two double taps", 3, doubleTaps[0]);
+            assertEquals("Five taps confirm one additional trailing single tap", 2,
+                    confirmedSingleTaps[0]);
+            assertEquals("Neither the third nor fifth down may directly pause the player",
+                    0, f.player.delegate.pauseCalls);
+            assertTrue("Five-tap streak must leave the player running", f.player.delegate.playing);
+
             // A plain single tap keeps the host's pause/continue behavior.
             f.dispatchNativeAncestorTouch(MotionEvent.ACTION_DOWN, 250, 500);
             ShadowLooper.getShadowMainLooper().idleFor(Duration.ofMillis(60));
             f.dispatchNativeAncestorTouch(MotionEvent.ACTION_UP, 250, 500);
             ShadowLooper.getShadowMainLooper().idleFor(Duration.ofMillis(800));
-            assertEquals(2, confirmedSingleTaps[0]);
+            assertEquals(3, confirmedSingleTaps[0]);
             assertEquals(1, f.player.delegate.pauseCalls);
             assertFalse("A standalone single tap still toggles playback", f.player.delegate.playing);
         }

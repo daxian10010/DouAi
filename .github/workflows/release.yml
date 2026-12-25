@@ -7,13 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag, e.g. v0.4.3-speedfix.3'
+        description: 'Release tag, e.g. v0.4.3-speedfix.4'
         required: true
-        default: 'v0.4.3-speedfix.3'
+        default: 'v0.4.3-speedfix.4'
       title:
         description: 'Release title'
         required: false
-        default: 'DouAi 0.4.3 连击暂停修复版'
+        default: 'DouAi 0.4.3 奇数连击暂停修复版'
       prerelease:
         description: 'Mark as pre-release'
         type: boolean
@@ -80,7 +80,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${TAG_INPUT:-${GITHUB_REF_NAME}}"
-          TITLE="${TITLE_INPUT:-DouAi 0.4.3 连击暂停修复版}"
+          TITLE="${TITLE_INPUT:-DouAi 0.4.3 奇数连击暂停修复版}"
           VERSION_NAME="$(sed -nE 's/.*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts | head -1)"
           VERSION_CODE="$(sed -nE 's/.*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts | head -1)"
           APK="app/build/outputs/apk/release/app-release.apk"
@@ -95,11 +95,11 @@ jobs:
           cp "$APK" "$ASSET"
           (cd "$ASSET_DIR" && sha256sum "$(basename "$ASSET")" > "$(basename "$ASSET").sha256")
           cat > "$RUNNER_TEMP/release-notes.md" <<'EOF'
-          ## DouAi 0.4.3 连击暂停修复版
+          ## DouAi 0.4.3 奇数连击暂停修复版
 
           - 版本号更新为 0.4.3 / 236（签名不变，可直接覆盖旧修复版）。
-          - 修复快速点赞连击 3 次、5 次时，末尾多出的一击经播放器直接暂停方法导致视频暂停的问题；独立单击和双击本身的播放行为保持不变。
-          - 当前选中视频播放器的直接暂停钩子会在奇数连击尾击窗口内拦截暂停；新增真实 GestureDetector 与播放器 pausePlay 路径回归测试。
+          - 修复快速点赞连击 3 次、5 次时，第三下按下或延迟单击确认通过播放器直接暂停方法暂停视频的问题；独立单击和双击本身的播放行为保持不变。
+          - 识别到第三下按下时即武装当前选中视频播放器的尾击保护；新增真实 GestureDetector 对按下阶段和延迟确认阶段 pausePlay 调用的回归测试。
           - 包含双击识别修复（`66f9a15`）：开启长按手势或“拦截系统长按手势”后，双击的第二下仍在双击窗口内交给原生识别。
           - 自动倍速修复（`258997a`）与长按/双击“自动播放开关”（`40defc9`）继续包含在内。
           - 本 APK 使用本仓库独立的 release 签名密钥签名，与官方正式版签名不同。若设备已安装官方版，请先备份模块配置并卸载官方版后再安装本包。

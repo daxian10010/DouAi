@@ -211,6 +211,7 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
     private long finderTapPauseSuppressUntil;
     private long finderLastDoubleTapAt = Long.MIN_VALUE;
     private int finderDoubleTapDepth;
+    private boolean finderOddTapArmed;
     private volatile Function<String, Boolean> pausedState = ignored -> null;
     private ViewTreeObserver rootObserver;
     private final ViewTreeObserver.OnPreDrawListener rootMonitor = () -> {
@@ -1134,10 +1135,10 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
     }
 
     private boolean trailingStreakPauseWindowActive() {
-        if (closed || finderDoubleTapDepth > 0 || finderTapStreak < 3) return false;
+        if (closed || finderDoubleTapDepth > 0 || (!finderOddTapArmed && finderTapStreak < 3)) return false;
         long now = SystemClock.uptimeMillis();
         if (now > finderTapPauseSuppressUntil) return false;
-        return finderLastDoubleTapAt == Long.MIN_VALUE
+        return finderOddTapArmed || finderLastDoubleTapAt == Long.MIN_VALUE
                 || now - finderLastDoubleTapAt >= FINDER_DOUBLE_TAP_SETTLE_MILLIS;
     }
 
@@ -1257,7 +1258,14 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
      * two single taps instead (a single tap toggles playback in the feed).
      */
     private boolean finderContinuesDoubleTap(View touch, MotionEvent event) {
-        return finderDoubleTapContinuation(touch, event.getDownTime(), event.getRawX(), event.getRawY());
+        boolean continues = finderDoubleTapContinuation(touch, event.getDownTime(), event.getRawX(), event.getRawY());
+        // The third press may trigger playback handling before UP updates the tap streak.
+        if (continues && finderTapStreak >= 2) {
+            finderOddTapArmed = true;
+            finderTapPauseSuppressUntil = SystemClock.uptimeMillis()
+                    + FINDER_STREAK_TAP_SUPPRESS_MILLIS;
+        }
+        return continues;
     }
 
     private boolean finderDoubleTapContinuation(View touch, long downTime, float rawX, float rawY) {
@@ -1292,6 +1300,7 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
         finderTapCandidate = false;
         finderTapStreak = 0;
         finderTapPauseSuppressUntil = 0L;
+        finderOddTapArmed = false;
     }
 
     private void recordFinderGesture(View touch, MotionEvent event) {
