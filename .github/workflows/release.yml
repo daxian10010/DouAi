@@ -7,13 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag, e.g. v0.4.2-speedfix.2'
+        description: 'Release tag, e.g. v0.4.2-speedfix.3'
         required: true
-        default: 'v0.4.2-speedfix.2'
+        default: 'v0.4.2-speedfix.3'
       title:
         description: 'Release title'
         required: false
-        default: 'DouAi 0.4.2 倍速修复与手势自动播放版'
+        default: 'DouAi 0.4.2 倍速修复与手势增强版'
       prerelease:
         description: 'Mark as pre-release'
         type: boolean
@@ -80,7 +80,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${TAG_INPUT:-${GITHUB_REF_NAME}}"
-          TITLE="${TITLE_INPUT:-DouAi 0.4.2 倍速修复与手势自动播放版}"
+          TITLE="${TITLE_INPUT:-DouAi 0.4.2 倍速修复与手势增强版}"
           VERSION_NAME="$(sed -nE 's/.*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts | head -1)"
           VERSION_CODE="$(sed -nE 's/.*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts | head -1)"
           APK="app/build/outputs/apk/release/app-release.apk"
@@ -95,12 +95,13 @@ jobs:
           cp "$APK" "$ASSET"
           (cd "$ASSET_DIR" && sha256sum "$(basename "$ASSET")" > "$(basename "$ASSET").sha256")
           cat > "$RUNNER_TEMP/release-notes.md" <<'EOF'
-          ## DouAi 0.4.2 倍速修复与手势自动播放版
+          ## DouAi 0.4.2 倍速修复与手势增强版
 
           - 修复自动倍速（例如 2x）在搜索、切换界面等操作导致宿主重置引擎速度后，实际播放回落到 1x 但界面仍显示 2x 的问题。
           - 自动倍速现在按引擎的有效速度判断并重新应用；有效速度不可读或待定时也不会误判为已生效。
           - 长按与双击九宫格手势新增“自动播放开关”动作，每次触发在开启与关闭之间切换并提示当前状态。
-          - 基于上游 0.4.2（`bce5283`），包含倍速修复提交 `258997a` 与自动播放开关提交 `40defc9`。
+          - 修复双击手势指定为“点赞”时视频被暂停的问题；双击点赞期间拦截播放器暂停与面板播放切换。
+          - 基于上游 0.4.2（`bce5283`），包含倍速修复 `258997a`、自动播放开关 `40defc9` 与双击点赞暂停修复 `70e8961`。
           - 本 APK 使用本仓库独立的 release 签名密钥签名，与官方正式版签名不同。若设备已安装官方版，请先备份模块配置并卸载官方版后再安装本包。
           EOF
           echo "asset=$ASSET" >> "$GITHUB_OUTPUT"
