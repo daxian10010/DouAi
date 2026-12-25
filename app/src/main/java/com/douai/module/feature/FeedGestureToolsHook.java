@@ -1122,7 +1122,6 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
         if (now > finderTapPauseSuppressUntil) return false;
         if (finderLastDoubleTapAt != Long.MIN_VALUE
                 && now - finderLastDoubleTapAt < FINDER_DOUBLE_TAP_SETTLE_MILLIS) return false;
-        if (!Boolean.TRUE.equals(chain.getArg(1))) return false;
         Object holder = selectedHolder.get();
         if (holder == null) return false;
         try {

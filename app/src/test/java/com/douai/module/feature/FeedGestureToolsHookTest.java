@@ -1472,7 +1472,7 @@ public final class FeedGestureToolsHookTest {
                             confirmedSingleTaps[0]++;
                             try {
                                 f.harness.invokeOrProceed(Panel.class.getMethod("togglePlayback", Aweme.class,
-                                        boolean.class, boolean.class), f.panel, aweme, true, true);
+                                        boolean.class, boolean.class), f.panel, aweme, false, true);
                             } catch (Throwable failure) { throw new AssertionError(failure); }
                             return true;
                         }
@@ -1515,7 +1515,7 @@ public final class FeedGestureToolsHookTest {
             f.panel.nativeDoubleTapBody = event -> {
                 try {
                     f.harness.invokeOrProceed(Panel.class.getMethod("togglePlayback", Aweme.class,
-                            boolean.class, boolean.class), f.panel, aweme, true, true);
+                            boolean.class, boolean.class), f.panel, aweme, false, true);
                 } catch (Throwable failure) { throw new AssertionError(failure); }
             };
             int[] doubleTaps = {0};
@@ -1534,7 +1534,7 @@ public final class FeedGestureToolsHookTest {
                             confirmedSingleTaps[0]++;
                             try {
                                 f.harness.invokeOrProceed(Panel.class.getMethod("togglePlayback", Aweme.class,
-                                        boolean.class, boolean.class), f.panel, aweme, true, true);
+                                        boolean.class, boolean.class), f.panel, aweme, false, true);
                             } catch (Throwable failure) { throw new AssertionError(failure); }
                             return true;
                         }
