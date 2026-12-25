@@ -207,6 +207,24 @@ public final class PlaybackBehaviorHooks implements AutoCloseable {
         }
     }
 
+    /**
+     * Reads the speed the engine actually runs at. Returns NaN when the host's
+     * effective-speed sample is still pending or unreadable, so callers never
+     * mistake the cached requested speed for proof that the engine still runs at
+     * it. Callers that need a baseline fall back to the cached value themselves.
+     */
+    private static float measuredSpeed(HostPlaybackSpeedAccess getter, Object player) {
+        try {
+            return getter.readEffectiveOrPending(player);
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return Float.NaN;
+        }
+    }
+
+    private static boolean sameSpeed(float first, float second) {
+        return Float.isFinite(first) && Float.isFinite(second) && Math.abs(first - second) <= 0.001f;
+    }
+
     private static void updateOriginal(Map<Object, SpeedState> states, Object player, float requested) {
         synchronized (states) {
             SpeedState state = states.get(player);
@@ -243,17 +261,28 @@ public final class PlaybackBehaviorHooks implements AutoCloseable {
             synchronized (states) {
                 SpeedState state = states.get(player);
                 float current = getter.read(player);
+                // The cached requested speed is not proof that the engine still runs at
+                // it: the host can reset the engine to 1x on search/page switches while
+                // its own getter keeps reporting the old value. Compare the measured
+                // effective speed so the configured choice is re-submitted instead of
+                // trusting the stale cache and leaving playback at 1x behind a "2x" UI.
+                float effective = measuredSpeed(getter, player);
                 if (state == null) {
-                    state = new SpeedState(current);
+                    state = new SpeedState(Float.isFinite(effective) ? effective : current);
                     states.put(player, state);
-                } else if (current != state.applied) state.original = current;
+                } else if (Float.isFinite(effective) && !sameSpeed(effective, state.applied)) {
+                    state.original = effective;
+                }
                 float next = playbackSpeed(options);
-                if (current != next) {
+                // A pending or unreadable measurement cannot confirm the target is
+                // running, so it still writes the configured speed.
+                if (!sameSpeed(effective, next)) {
                     writer.write(player, next);
                     DouAiLog.event("auto_speed", "speed_write", "configured_speed_submitted",
-                            "baseline=" + current + ";requested=" + next + ";readback=false;business_result=unconfirmed");
+                            "baseline=" + effective + ";requested=" + next
+                                    + ";readback=false;business_result=unconfirmed");
                 } else DouAiLog.event("auto_speed", "speed_observed", "configured_speed_already_observed",
-                        "actual=" + current + ";requested=" + next + ";result_scope=current_getter");
+                        "actual=" + effective + ";requested=" + next + ";result_scope=effective_engine_speed");
                 state.applied = next;
             }
         } catch (ReflectiveOperationException | RuntimeException failure) {
@@ -296,8 +325,10 @@ public final class PlaybackBehaviorHooks implements AutoCloseable {
                 if (entry.getKey() == null || getter == null || setter == null) continue;
                 try {
                     if (GestureSpeedOverride.deferRestoration(entry.getKey(), entry.getValue().original)) continue;
-                    float actual = getter.read(entry.getKey());
-                    if (actual == entry.getValue().applied) {
+                    float cached = getter.read(entry.getKey());
+                    float measured = measuredSpeed(getter, entry.getKey());
+                    float actual = Float.isFinite(measured) ? measured : cached;
+                    if (sameSpeed(actual, entry.getValue().applied)) {
                         callSetSpeed(setter, entry.getKey(), entry.getValue().original);
                     }
                 } catch (ReflectiveOperationException | RuntimeException failure) {

@@ -77,6 +77,37 @@ public final class PlaybackBehaviorHooksTest {
         }
     }
 
+    public static final class SpeedCommand {
+        public static final SpeedCommand f = new SpeedCommand();
+    }
+
+    public static final class RealSpeedCommand {
+        public static final RealSpeedCommand f = new RealSpeedCommand();
+    }
+
+    /** Host fixture whose cached requested speed survives an engine reset to 1x. */
+    public static final class EffectivePlayer {
+        public float cached = 1f;
+        public float effective = 1f;
+        public void setSpeed(float next) { cached = next; effective = next; }
+        public Object getSpeed(Object command) {
+            if (command == RealSpeedCommand.f) return effective;
+            if (command == SpeedCommand.f) return cached;
+            throw new IllegalArgumentException("Unexpected speed command");
+        }
+        public void resume() { }
+        public String play() { return "video"; }
+    }
+
+    public static final class EffectivePlayerManager {
+        final EffectivePlayer delegate;
+        EffectivePlayerManager(EffectivePlayer delegate) { this.delegate = delegate; }
+        public void setSpeed(float next) { delegate.setSpeed(next); }
+        public Object getSpeed(Object command) { return delegate.getSpeed(command); }
+        public void resume() { delegate.resume(); }
+        public String play() { return delegate.play(); }
+    }
+
     public static final class CommentGate {
         boolean showing;
         boolean canMove = true;
@@ -110,6 +141,28 @@ public final class PlaybackBehaviorHooksTest {
         assertEquals(2f, player.speed, 0f);
         hooks.setOptions(new LocalOptions(Collections.emptyMap()));
         assertEquals(1.5f, player.speed, 0f);
+        hooks.close();
+    }
+
+    @Test public void autoSpeedReappliesWhenTheEngineWasResetBehindAStaleCachedRequest() throws Throwable {
+        Harness harness = new Harness();
+        Map<String, Method> methods = speedMethods(EffectivePlayer.class);
+        PlaybackBehaviorHooks hooks = install(harness, methods,
+                Map.of("auto_speed", true, "playback_speed", "2"), true);
+        EffectivePlayer player = new EffectivePlayer();
+        player.cached = 1f;
+        player.effective = 1f;
+        harness.invoke(methods.get("adv_player_resume"), player);
+        assertEquals("First apply configures the engine", 2f, player.effective, 0f);
+        assertEquals(2f, player.cached, 0f);
+
+        // Host search/page switch resets the engine to 1x while the cached
+        // requested speed still reports the old 2x.
+        player.effective = 1f;
+        harness.invoke(methods.get("adv_player_resume"), player);
+        assertEquals("A stale cached 2x must not hide an engine reset to 1x",
+                2f, player.effective, 0f);
+        assertEquals(2f, player.cached, 0f);
         hooks.close();
     }
 
@@ -480,26 +533,51 @@ public final class PlaybackBehaviorHooksTest {
     }
 
     private static Map<String, Method> speedMethods() throws Exception {
+        return speedMethods(Player.class, PlayerManager.class);
+    }
+
+    private static Map<String, Method> speedMethods(Class<?> player) throws Exception {
+        return speedMethods(player, EffectivePlayerManager.class);
+    }
+
+    private static Map<String, Method> speedMethods(Class<?> player, Class<?> manager) throws Exception {
         Map<String, Method> methods = new HashMap<>();
-        methods.put("adv_player_set_speed", Player.class.getMethod("setSpeed", float.class));
-        methods.put("adv_player_get_speed", Player.class.getMethod("getSpeed"));
-        methods.put("adv_player_resume", Player.class.getMethod("resume"));
-        methods.put("adv_player_play", Player.class.getMethod("play"));
-        methods.put("adv_player_manager_set_speed", PlayerManager.class.getMethod("setSpeed", float.class));
-        methods.put("adv_player_manager_get_speed", PlayerManager.class.getMethod("getSpeed"));
-        methods.put("adv_player_manager_resume", PlayerManager.class.getMethod("resume"));
-        methods.put("adv_player_manager_play", PlayerManager.class.getMethod("play"));
+        methods.put("adv_player_set_speed", player.getMethod("setSpeed", float.class));
+        methods.put("adv_player_get_speed",
+                player == Player.class ? player.getMethod("getSpeed")
+                        : player.getMethod("getSpeed", Object.class));
+        methods.put("adv_player_resume", player.getMethod("resume"));
+        methods.put("adv_player_play", player.getMethod("play"));
+        methods.put("adv_player_manager_set_speed", manager.getMethod("setSpeed", float.class));
+        methods.put("adv_player_manager_get_speed",
+                manager == PlayerManager.class ? manager.getMethod("getSpeed")
+                        : manager.getMethod("getSpeed", Object.class));
+        methods.put("adv_player_manager_resume", manager.getMethod("resume"));
+        methods.put("adv_player_manager_play", manager.getMethod("play"));
         return methods;
     }
 
     private PlaybackBehaviorHooks install(Harness harness, Map<String, Method> methods,
                                             Map<String, ?> options) {
+        return install(harness, methods, options, false);
+    }
+
+    private PlaybackBehaviorHooks install(Harness harness, Map<String, Method> methods,
+                                            Map<String, ?> options, boolean speedCommands) {
         ArrayList<RuleScanResult> results = new ArrayList<>();
         for (Map.Entry<String, Method> entry : methods.entrySet()) {
             Method method = entry.getValue();
             results.add(new RuleScanResult(entry.getKey(), "fixture", Collections.singletonList(
                     new HostCandidate("fixture", "classes.dex", HostTargets.descriptor(method.getDeclaringClass()),
                             method.getName(), HostTargets.descriptor(method)))));
+        }
+        if (speedCommands) {
+            results.add(new RuleScanResult("adv_player_speed_command", "fixture", Collections.singletonList(
+                    new HostCandidate("fixture", "classes.dex",
+                            HostTargets.descriptor(SpeedCommand.class), "", ""))));
+            results.add(new RuleScanResult("adv_player_real_speed_command", "fixture", Collections.singletonList(
+                    new HostCandidate("fixture", "classes.dex",
+                            HostTargets.descriptor(RealSpeedCommand.class), "", ""))));
         }
         return PlaybackBehaviorHooks.install(harness.framework, new HostScanReport("fixture", results, false),
                 getClass().getClassLoader(), null, new LocalOptions(options), ignored -> { });
