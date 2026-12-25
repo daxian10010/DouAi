@@ -93,7 +93,7 @@ jobs:
           mkdir -p "$ASSET_DIR"
           ASSET="$ASSET_DIR/DouAi-${VERSION_NAME}-${VERSION_CODE}-speedfix.apk"
           cp "$APK" "$ASSET"
-          sha256sum "$ASSET" > "$ASSET.sha256"
+          (cd "$ASSET_DIR" && sha256sum "$(basename "$ASSET")" > "$(basename "$ASSET").sha256")
           cat > "$RUNNER_TEMP/release-notes.md" <<'EOF'
           ## DouAi 0.4.2 倍速修复版
 
