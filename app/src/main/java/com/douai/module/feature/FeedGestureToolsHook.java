@@ -62,11 +62,13 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
     public static final String[] ACTION_IDS = { "none", "menu", "copy_text", "save_media",
             "open_comments", "toggle_components", "speed", "view_finder", "seek_back_10", "seek_forward_10",
             "bookmark_add", "reading_search", "comment_search", "bookmark_list", "like", "loop_a", "loop_b", "loop_cancel", "resume_settings", "stop_budget", "author_speed", "author_speed_rules",
-            "comment_bookmarks", "subtitle_export", "subtitle_ask", "filter_author_temp", "filter_music_temp", "temporary_feed_rules" };
+            "comment_bookmarks", "subtitle_export", "subtitle_ask", "filter_author_temp", "filter_music_temp", "temporary_feed_rules",
+            "toggle_autoplay" };
     public static final String[] ACTION_LABELS = { "无", "快捷菜单", "复制文案", "保存媒体",
             "打开评论", "隐藏/显示组件", "倍速", "视图查找", "后退 10 秒", "快进 10 秒",
             "记下这一刻", "搜章节和字幕", "查找评论", "我的书签", "点赞", "设置循环 A", "设置循环 B", "取消 A-B", "断点续播", "观看暂停", "设置作者倍速", "作者倍速规则",
-            "评论收藏", "导出字幕", "用字幕提问", "临时过滤作者", "临时过滤配乐", "临时过滤规则" };
+            "评论收藏", "导出字幕", "用字幕提问", "临时过滤作者", "临时过滤配乐", "临时过滤规则",
+            "自动播放开关" };
     private static final String[] QUICK_MENU_ACTIONS = { "copy_text", "save_media", "open_comments",
             "toggle_components", "speed", "view_finder", "select_model", "module_settings", "quick_features",
             "bookmark_add", "bookmark_list", "reading_search", "comment_search", "loop_a", "loop_b", "loop_cancel",
@@ -1745,6 +1747,7 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
                     case "copy_text": copyText(root.getContext(), aweme, menuVisit); break;
                     case "save_media": saveMedia(root, holder, aweme, menuVisit); break;
                     case "open_comments": openComments(root, readAid(aweme)); break;
+                    case "toggle_autoplay": toggleAutoPlay(root); break;
                     case "like":
                         java.util.function.BiConsumer<Activity, String> liking = manualLike;
                         if (liking != null) liking.accept(activeOwner(root), readAid(aweme));
@@ -1831,6 +1834,15 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
                 toast(root.getContext(), "工具操作失败");
             }
         }));
+    }
+
+    private void toggleAutoPlay(View root) {
+        android.content.SharedPreferences preferences = application.getSharedPreferences(
+                SettingsRepository.PREFERENCES_NAME, Context.MODE_PRIVATE);
+        boolean enabled = !preferences.getBoolean("auto_play", false);
+        preferences.edit().putBoolean("auto_play", enabled).apply();
+        safeLog("Auto play toggled by gesture: enabled=" + enabled);
+        toast(root.getContext(), enabled ? "自动播放已开启" : "自动播放已关闭");
     }
 
     private void showMenu(View root, Object holder, Object aweme) {
