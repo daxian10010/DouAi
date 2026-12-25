@@ -947,6 +947,8 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
                 try {
                     if (!closed && group.isActive()) try {
                         Object holder = selectedHolder.get();
+                        Object player = currentPlayer();
+                        if (player != null) ensureFinderPauseGuard(player);
                         DoubleTapRoute route = handleDoubleTap(chain, holder);
                         if (route == DoubleTapRoute.CONSUME) return null;
                         if (route == DoubleTapRoute.LIKE) {
@@ -1117,11 +1119,7 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
      * single tap is untouched. A toggle owned by the host's own double tap is exempt.
      */
     private boolean suppressTrailingStreakTap(XposedInterface.Chain chain) {
-        if (closed || finderDoubleTapDepth > 0 || finderTapStreak < 3) return false;
-        long now = SystemClock.uptimeMillis();
-        if (now > finderTapPauseSuppressUntil) return false;
-        if (finderLastDoubleTapAt != Long.MIN_VALUE
-                && now - finderLastDoubleTapAt < FINDER_DOUBLE_TAP_SETTLE_MILLIS) return false;
+        if (!trailingStreakPauseWindowActive()) return false;
         Object holder = selectedHolder.get();
         if (holder == null) return false;
         try {
@@ -1129,6 +1127,18 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
         } catch (ReflectiveOperationException | RuntimeException failure) {
             return false;
         }
+    }
+
+    private boolean suppressTrailingStreakPause(Object player) {
+        return trailingStreakPauseWindowActive() && player != null && player == currentPlayer();
+    }
+
+    private boolean trailingStreakPauseWindowActive() {
+        if (closed || finderDoubleTapDepth > 0 || finderTapStreak < 3) return false;
+        long now = SystemClock.uptimeMillis();
+        if (now > finderTapPauseSuppressUntil) return false;
+        return finderLastDoubleTapAt == Long.MIN_VALUE
+                || now - finderLastDoubleTapAt >= FINDER_DOUBLE_TAP_SETTLE_MILLIS;
     }
 
     private void ensureFinderPauseGuard(Object player) {
@@ -1202,6 +1212,10 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
         try {
             guard.add(framework, pause, chain -> {
                 Object playerOwner = chain.getThisObject();
+                if (suppressTrailingStreakPause(playerOwner)) {
+                    safeLog("Multi-tap gesture: the trailing single tap did not pause the player");
+                    return null;
+                }
                 SettingsPause ownPause = Looper.myLooper() == main.getLooper() ? windowPause : null;
                 denySettingsResume(settingsPause, playerOwner, ownPause);
                 denySettingsResume(settingsRestore, playerOwner, ownPause);

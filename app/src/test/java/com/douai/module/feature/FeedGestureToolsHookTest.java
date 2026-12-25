@@ -1466,13 +1466,16 @@ public final class FeedGestureToolsHookTest {
                     new GestureDetector.SimpleOnGestureListener() {
                         @Override public boolean onDoubleTap(MotionEvent event) {
                             doubleTaps[0]++;
+                            try {
+                                f.harness.invoke(Panel.class.getMethod("doubleTap", MotionEvent.class),
+                                        f.panel, event);
+                            } catch (Throwable failure) { throw new AssertionError(failure); }
                             return true;
                         }
                         @Override public boolean onSingleTapConfirmed(MotionEvent event) {
                             confirmedSingleTaps[0]++;
                             try {
-                                f.harness.invokeOrProceed(Panel.class.getMethod("togglePlayback", Aweme.class,
-                                        boolean.class, boolean.class), f.panel, aweme, false, true);
+                                f.harness.invokeOrProceed(PlayerManager.class.getMethod("pausePlay"), f.player);
                             } catch (Throwable failure) { throw new AssertionError(failure); }
                             return true;
                         }
@@ -1495,6 +1498,8 @@ public final class FeedGestureToolsHookTest {
                     confirmedSingleTaps[0]);
             assertTrue("The trailing odd tap must not pause a playing video",
                     f.player.delegate.playing);
+            assertEquals("The trailing tap must not reach the player's direct pause method",
+                    0, f.player.delegate.pauseCalls);
 
             // A plain single tap keeps the host's pause/continue behavior.
             f.dispatchNativeAncestorTouch(MotionEvent.ACTION_DOWN, 250, 500);
@@ -1502,6 +1507,7 @@ public final class FeedGestureToolsHookTest {
             f.dispatchNativeAncestorTouch(MotionEvent.ACTION_UP, 250, 500);
             ShadowLooper.getShadowMainLooper().idleFor(Duration.ofMillis(800));
             assertEquals(2, confirmedSingleTaps[0]);
+            assertEquals(1, f.player.delegate.pauseCalls);
             assertFalse("A standalone single tap still toggles playback", f.player.delegate.playing);
         }
     }

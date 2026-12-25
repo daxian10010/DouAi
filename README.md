@@ -18,7 +18,7 @@ DouAi 是面向抖音的增强模块，作者 **yudigaga**，使用 libxposed AP
 
 上游正式版：**0.4.2 / 235**；本仓库修复版：**0.4.3 / 236**（版本号已更新，可直接覆盖旧修复版）。
 
-[下载修复版 APK](https://github.com/daxian10010/DouAi/releases/download/v0.4.3-speedfix.1/DouAi-0.4.3-236-speedfix.apk) · [上游原版 APK](https://github.com/yudigaga/DouAi/releases/download/v0.4.2/DouAi-0.4.2-235-release.apk) · [LSPosed 下载](https://github.com/Xposed-Modules-Repo/io.github.yudigaga.douai/releases/download/235-0.4.2/DouAi-0.4.2-235-release.apk)
+[下载修复版 APK](https://github.com/daxian10010/DouAi/releases/download/v0.4.3-speedfix.3/DouAi-0.4.3-236-speedfix.apk) · [上游原版 APK](https://github.com/yudigaga/DouAi/releases/download/v0.4.2/DouAi-0.4.2-235-release.apk) · [LSPosed 下载](https://github.com/Xposed-Modules-Repo/io.github.yudigaga.douai/releases/download/235-0.4.2/DouAi-0.4.2-235-release.apk)
 
 本版完善抖音 41.3.0 的评论查找、播放和字幕工具，评论区作品分析沿用抖音原有页面和模型。详见 [0.4.2 发布记录](https://github.com/yudigaga/DouAi/releases/tag/v0.4.2)。
 
@@ -46,11 +46,11 @@ DouAi 是面向抖音的增强模块，作者 **yudigaga**，使用 libxposed AP
 
 上一版（v0.4.2-speedfix.3，提交 `70e8961`）把问题归因于原生双击流程内部切换播放，并尝试在点赞期间压制播放器暂停。该方向不正确，相关代码与测试已回退；双击点赞仍按抖音原有行为处理。
 
-### 奇数连击不再暂停（v0.4.3-speedfix.1 起）
+### 奇数点赞连击不再暂停（v0.4.3-speedfix.3 起）
 
-快速连击 3 次、5 次时，总会多出一击被抖音当作独立的单击确认，而单击会暂停/继续播放，所以表现为“单数连击会暂停”。现在连击末尾多出来的那一击不再切换播放状态：3、5 连击保持当前播放，双击照常响应；独立的单次点击仍按抖音原有行为暂停/继续播放。
+快速点赞连击 3 次、5 次时，末尾多出的一击可能被抖音当作单击，并通过播放器的直接暂停方法暂停视频。现在除面板播放切换外，也会在当前视频播放器的精确连击窗口内抑制这次直接暂停；独立单击仍保留原有暂停行为，双击本身的暂停也不变。
 
-修复只改变当前选中视频面板的点击切换（`fromTap` 路径），不影响播放按钮、其它面板或设置页。版本号同步更新为 `0.4.3 / 236`，签名与旧修复版相同，可直接覆盖安装。
+新增回归测试覆盖真实 `GestureDetector` 识别三连击后直接调用播放器暂停的路径。保护范围限于当前选中视频播放器和连击尾击窗口，不影响其它视频或设置页。版本号为 `0.4.3 / 236`，签名不变，可覆盖安装。
 
 ### 自动发布流程
 
