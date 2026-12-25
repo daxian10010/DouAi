@@ -267,6 +267,31 @@ public final class FeedGestureToolsHookTest {
         }
     }
 
+    @Test public void configuredLikeDoesNotPauseAPlayingVideoWhenNativeDoubleTapRuns() throws Throwable {
+        HostAdaptation.setCurrentProfile(HostAdaptation.PROFILE_410);
+        Map<String, Object> options = Map.of("double_tap_middle_center", "like", "disable_double_tap_like", true);
+        try (Fixture f = new Fixture(options, false, true);
+             HostBehaviorHooks suppression = f.suppressDoubleTaps(options)) {
+            f.holder.downloadAweme = new Aweme("123");
+            f.panel.nativeDoubleTapBody = event -> {
+                // Douyin's native double-tap handler also toggles playback.
+                f.harness.invokeOrProceed(Panel.class.getMethod("togglePlayback", Aweme.class,
+                        boolean.class, boolean.class), f.panel, f.holder.downloadAweme, true, true);
+                try {
+                    f.harness.downstream.invoke(Panel.class.getMethod("bigDigg", MotionEvent.class,
+                            Holder.class, Aweme.class), f.panel, event, f.holder, f.holder.downloadAweme);
+                } catch (Throwable failure) { throw new AssertionError(failure); }
+            };
+            f.select();
+            assertTrue(f.player.delegate.playing);
+            f.doubleTap(1, 1);
+            assertTrue("A double-tap assigned to like must leave a playing video playing",
+                    f.player.delegate.playing);
+            assertEquals(0, f.player.delegate.pauseCalls);
+            assertEquals(1, f.panel.nativeDiggs);
+        }
+    }
+
     @Test public void readingActionsKeepStableIdsAndAreIndividuallyAssignable() {
         String[] ids={"bookmark_add","reading_search","comment_search","bookmark_list","like",
                 "loop_a","loop_b","loop_cancel","resume_settings","stop_budget","author_speed","author_speed_rules",

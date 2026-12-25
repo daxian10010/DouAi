@@ -24,6 +24,14 @@ final class AssignedDoubleTapLike {
         finally { ACTIVE.remove(); }
     }
 
+    static boolean inScope() { return ACTIVE.get() != null; }
+
+    /** True while our delegated double-tap like owns this panel's gesture. */
+    static boolean blocksPlayback(Object panel) {
+        AssignedDoubleTapLike active = ACTIVE.get();
+        return active != null && active.panel == panel;
+    }
+
     static boolean admit(String rule, XposedInterface.Chain chain) {
         AssignedDoubleTapLike active = ACTIVE.get();
         if (active == null || chain.getThisObject() != active.panel || chain.getArg(0) != active.event) return false;

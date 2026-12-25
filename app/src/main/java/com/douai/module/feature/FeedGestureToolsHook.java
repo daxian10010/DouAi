@@ -925,6 +925,8 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
             Method currentHolder = assignedLikeHolder(report, loader, target);
             group.add(framework, target, XposedInterface.PRIORITY_HIGHEST, chain -> {
                 AssignedDoubleTapLike permit = null;
+                Object player = null;
+                boolean wasPlaying = false;
                 if (!closed && group.isActive()) try {
                     Object holder = selectedHolder.get();
                     DoubleTapRoute route = handleDoubleTap(chain, holder);
@@ -934,13 +936,42 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
                         DouAiLog.event("gesture", "decision",
                                 permit == null ? "assigned_like_target_unverified" : "native_like_delegated",
                                 "gesture_kind=double_tap;assigned_like=true");
+                        if (permit != null) {
+                            player = currentPlayer();
+                            wasPlaying = playerIsPlaying(player);
+                            if (player != null) ensureFinderPauseGuard(player);
+                        }
                     }
                 } catch (ReflectiveOperationException | RuntimeException failure) {
                     group.fail(failure);
                 }
-                return permit == null ? chain.proceed() : permit.proceed(chain);
+                try {
+                    return permit == null ? chain.proceed() : permit.proceed(chain);
+                } finally {
+                    if (permit != null) keepAssignedLikePlayback(player, wasPlaying);
+                }
             });
         } catch (Throwable failure) { group.fail(failure); }
+    }
+
+    private boolean playerIsPlaying(Object player) {
+        if (player == null || isPlaying == null || !isPlaying.getDeclaringClass().isInstance(player)) return false;
+        try { return Boolean.TRUE.equals(isPlaying.invoke(player)); }
+        catch (ReflectiveOperationException | RuntimeException ignored) { return false; }
+    }
+
+    /** The host's double-tap handler can also toggle playback; a like must not pause a playing video. */
+    private void keepAssignedLikePlayback(Object player, boolean wasPlaying) {
+        if (!wasPlaying || player == null || managerResume == null || isPlaying == null
+                || !isPlaying.getDeclaringClass().isInstance(player)) return;
+        try {
+            if (!Boolean.TRUE.equals(isPlaying.invoke(player))) {
+                managerResume.invoke(player);
+                safeLog("Assigned double-tap like restored playback after native pause");
+            }
+        } catch (ReflectiveOperationException | RuntimeException failure) {
+            safeLog("Could not restore playback after assigned double-tap like: " + failure.getMessage());
+        }
     }
 
     private AssignedDoubleTapLike assignedLikePermit(Method currentHolder, XposedInterface.Chain chain, Object holder) {
@@ -1069,6 +1100,10 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
             guard.add(framework, toggle, XposedInterface.PRIORITY_HIGHEST, chain -> {
                 Object holder = selectedHolder.get();
                 String aid = currentAid();
+                if (AssignedDoubleTapLike.inScope()) {
+                    safeLog("Assigned double-tap like suppressed native playback toggle");
+                    return null;
+                }
                 if (holder != null && panel(holder) == chain.getThisObject()
                         && aid != null && aid.equals(readAid(chain.getArg(0)))
                         && isGuardedPausedPlayer(currentPlayer())) {
@@ -1153,6 +1188,10 @@ public final class FeedGestureToolsHook implements Application.ActivityLifecycle
         }
         try {
             guard.add(framework, pause, chain -> {
+                if (AssignedDoubleTapLike.inScope()) {
+                    safeLog("Assigned double-tap like suppressed pause on the player");
+                    return null;
+                }
                 Object playerOwner = chain.getThisObject();
                 SettingsPause ownPause = Looper.myLooper() == main.getLooper() ? windowPause : null;
                 denySettingsResume(settingsPause, playerOwner, ownPause);
